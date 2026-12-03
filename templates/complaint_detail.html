@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, pill with context %}
+{% set c = d.complaint %}
+{% block title %}{{ c.complaint_id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ c.complaint_id }} {{ badge(c.priority) }} {{ pill(c.status) }}{% if c.overdue %}<span class="overdue">OVERDUE</span>{% endif %}{% if c.is_sample %} <span class="tag-sample">SAMPLE</span>{% endif %}</h1>
+    <div class="muted">Registered {{ c.created_at }} · open for {{ c.age_text }}{% if c.status in ('Resolved','Closed') %} (now {{ c.status|lower }}){% endif %}</div></div>
+  <div><a class="btn light" href="{{ url_for('chat_page', complaint=c.complaint_id) }}">💬 Ask the assistant</a>
+       <a class="btn light" href="{{ url_for('complaint_list') }}">← All complaints</a></div>
+</div>
+<div id="page-error" class="alert p1" style="display:none" role="alert"></div>
+
+<div class="grid two">
+  <div>
+    <div class="card">
+      <h2>Complaint details</h2>
+      <p><strong>Customer:</strong> {{ c.customer }}<br><strong>Category:</strong> {{ c.category }}<br>
+         <strong>Assigned to:</strong> {{ c.assigned_to or 'Unassigned' }}<br>
+         <strong>Example response target:</strong> {{ c.target_hours|int }} h for {{ c.priority }} (demonstration value)</p>
+      <p>{{ c.description }}</p>
+      {% if c.resolution_notes %}<div class="alert ok"><strong>Resolution:</strong> {{ c.resolution_notes }}</div>{% endif %}
+      {% if c.status not in ('Resolved','Closed') %}<div class="alert info"><strong>Next required action:</strong> {{ c.next_action }}</div>
+      {% elif c.status == 'Resolved' %}<div class="alert info"><strong>Next required action:</strong> {{ c.next_action }}</div>{% endif %}
+    </div>
+
+    <div class="card">
+      <h2>Priority assessment</h2>
+      <div id="assessment"></div>
+      {% if c.suggested_priority and c.suggested_priority != c.priority %}<p class="small muted">Priority at registration was suggested as {{ c.suggested_priority }}.</p>{% endif %}
+    </div>
+
+    <div class="card">
+      <h2>History</h2>
+      <div class="grid half">
+        <div><h3>Notes</h3>
+          {% if d.notes %}<ul class="timeline">{% for n in d.notes %}
+            <li><span class="when">{{ n.created_at }} · {{ n.author }} · {{ n.note_type }}</span><br>{{ n.note }}</li>{% endfor %}</ul>
+          {% else %}<p class="muted small">No notes yet.</p>{% endif %}</div>
+        <div><h3>Status changes</h3>
+          <ul class="timeline">{% for h in d.status_history %}
+            <li><span class="when">{{ h.changed_at }} · {{ h.changed_by }}</span><br>{{ h.old_status or '—' }} → <strong>{{ h.new_status }}</strong></li>{% endfor %}</ul>
+          <h3 style="margin-top:1rem">Priority changes</h3>
+          <ul class="timeline">{% for h in d.priority_history %}
+            <li><span class="when">{{ h.changed_at }} · {{ h.changed_by }}</span><br>{{ h.old_priority or '—' }} → <strong>{{ h.new_priority }}</strong><br><span class="small muted">{{ h.reason }}</span></li>{% endfor %}</ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+  {% if c.status == 'Closed' %}
+    <div class="card"><h2>Closed</h2><p class="muted">This complaint is closed ({{ c.closed_at }}). Its record is retained for history.</p>
+      <form id="add-note-form"><label for="note">Add a note</label><textarea id="note" maxlength="2000"></textarea>
+      <button class="btn light" style="margin-top:.6rem" type="submit">Add note</button></form></div>
+  {% else %}
+    <div class="card">
+      <h2>Update status</h2>
+      <p class="small muted">Current: {{ c.status }}</p>
+      <label for="new-status">Move to</label>
+      <select id="new-status">{% for s in d.next_statuses %}<option>{{ s }}</option>{% endfor %}</select>
+      <div id="resolution-box" style="display:none"><label for="resolution">Resolution details *</label><textarea id="resolution" maxlength="2000"></textarea></div>
+      <button class="btn" id="status-btn" style="margin-top:.8rem">Update status</button>
+      {% if c.status == 'Resolved' %}<p class="small muted" style="margin-top:.6rem">Choose “Closed” to formally close after resolution.</p>{% endif %}
+    </div>
+    <div class="card">
+      <h2>Assignment</h2>
+      <select id="assignee"><option value="">Select…</option>{% for a in assignees %}<option {{ 'selected' if a == c.assigned_to }}>{{ a }}</option>{% endfor %}</select>
+      <button class="btn light" id="assign-btn" style="margin-top:.6rem">Change assignee</button>
+    </div>
+    <div class="card">
+      <h2>Add progress note</h2>
+      <form id="add-note-form"><textarea id="note" maxlength="2000" placeholder="What has been done?"></textarea>
+      <button class="btn light" style="margin-top:.6rem" type="submit">Add note</button></form>
+    </div>
+    <div class="card">
+      <h2>Override priority</h2>
+      <p class="small muted">Suggestions never replace your judgement. A reason is recorded.</p>
+      <select id="new-priority">{% for p in priorities if p != c.priority %}<option value="{{ p }}">{{ p }} – {{ priorities[p].label }}</option>{% endfor %}</select>
+      <label for="priority-reason">Reason *</label><textarea id="priority-reason" style="min-height:70px" maxlength="500"></textarea>
+      <button class="btn light" id="priority-btn" style="margin-top:.6rem">Change priority</button>
+    </div>
+  {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const CID = {{ c.complaint_id|tojson }};
+const $ = id => document.getElementById(id);
+const SUGGESTION = {{ suggestion|tojson }};
+const saved = {{ c.priority|tojson }};
+let html = renderSuggestion(SUGGESTION);
+if (SUGGESTION.priority !== saved) html = '<div class="alert warn">Saved priority is <strong>' + esc(saved) + '</strong>; the current rule suggestion for this description is <strong>' + esc(SUGGESTION.priority) + '</strong>. See the priority history for the recorded reason.</div>' + html;
+$('assessment').innerHTML = html;
+
+function fail(msg) { const e = $('page-error'); e.textContent = msg; e.style.display = 'block'; window.scrollTo(0, 0); }
+async function act(btn, url, body, after) {
+  if (btn) btn.disabled = true;
+  try { const r = await postJSON(url, body); const m = after ? after(r) : ''; if (m) rememberReminder(m); location.reload(); }
+  catch (e) { fail(e.message); if (btn) btn.disabled = false; }
+}
+const sel = $('new-status');
+if (sel) {
+  const toggle = () => $('resolution-box').style.display = sel.value === 'Resolved' ? 'block' : 'none';
+  sel.onchange = toggle; toggle();
+  $('status-btn').onclick = e => act(e.target, `/api/complaints/${CID}/status`, { status: sel.value, resolution: $('resolution').value }, r => ['Resolved', 'Closed'].includes(r.status) ? r.reminder : '');
+  $('assign-btn').onclick = e => act(e.target, `/api/complaints/${CID}/assign`, { assigned_to: $('assignee').value }, () => '');
+  $('priority-btn').onclick = e => act(e.target, `/api/complaints/${CID}/priority`, { priority: $('new-priority').value, reason: $('priority-reason').value }, () => '');
+}
+$('add-note-form').addEventListener('submit', e => { e.preventDefault(); act(e.submitter, `/api/complaints/${CID}/note`, { note: $('note').value }, () => ''); });
+</script>
+{% endblock %}

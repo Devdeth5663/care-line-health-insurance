@@ -1,0 +1,21 @@
+{% from "_macros.html" import badge, pill with context %}
+{% if items %}
+<div class="table-wrap"><table>
+  <thead><tr><th>ID</th><th>Priority</th><th>Description</th><th>Assigned</th><th>Status</th><th>Unresolved for</th><th>Next required action</th></tr></thead>
+  <tbody>
+  {% for c in items %}
+    <tr class="row-{{ c.priority }}">
+      <td><a href="{{ url_for('complaint_detail', cid=c.complaint_id) }}"><strong>{{ c.complaint_id }}</strong></a></td>
+      <td>{{ badge(c.priority) }}</td>
+      <td class="desc">{{ c.description[:140] }}{{ '…' if c.description|length > 140 }}{% if c.is_sample %} <span class="tag-sample">SAMPLE</span>{% endif %}</td>
+      <td>{{ c.assigned_to or 'Unassigned' }}</td>
+      <td>{{ pill(c.status) }}</td>
+      <td>{{ c.age_text }}{% if c.overdue %}<span class="overdue" title="Example target: {{ c.target_hours|int }}h">OVERDUE</span>{% endif %}</td>
+      <td class="small">{{ c.next_action }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="alert ok">🎉 No pending complaints. Everything is resolved or closed.</p>
+{% endif %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Pending complaints{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Pending complaints</h1>
+  <div class="muted">Unresolved complaints stay here until they are resolved. {{ rem.summary }}</div></div></div>
+
+{% if rem.overdue %}<div class="alert warn">⏱️ <strong>{{ rem.overdue|length }} overdue</strong> against example response targets (demonstration values, configurable in <code>config.py</code>).</div>{% endif %}
+{% if rem.waiting_for_information %}<div class="alert info">❓ {{ rem.waiting_for_information|length }} complaint(s) are waiting for information: {% for c in rem.waiting_for_information %}<a href="{{ url_for('complaint_detail', cid=c.complaint_id) }}">{{ c.complaint_id }}</a>{{ ', ' if not loop.last }}{% endfor %}.</div>{% endif %}
+
+<div class="card">{% include "_pending_table.html" %}</div>
+{% endblock %}

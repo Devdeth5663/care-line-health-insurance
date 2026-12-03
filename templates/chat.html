@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}AI Assistant{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>AI Assistant</h1>
+  <div class="muted">Paste a complaint to get a suggested priority, or ask about complaint records.
+    {% if ai_enabled %}AI wording assistance is on; priorities always come from the rules.{% else %}Running on the built-in rule engine (no AI key configured).{% endif %}</div></div></div>
+
+<div class="chips">
+  {% for q in ["What are the differences between P1, P2, P3 and P4?", "Give me all P1 complaints", "Show me all P2 complaints",
+               "Which complaints require immediate attention?", "Which complaints are still unresolved?",
+               "Which complaints are waiting for action?", "Show me the complaints that are overdue"] %}
+  <button class="chip" type="button">{{ q }}</button>{% endfor %}
+</div>
+
+<div class="card chat">
+  <div class="chat-log" id="log" aria-live="polite">
+    <div class="msg bot">Hello! Paste a complaint description and I will suggest P1–P4 with the reason, or ask me about complaints (for example “Why is CS1001 P1?” or “What should I do next for CS1002?”).
+I only use the rules and the data stored in this application, and I never invent records.</div>
+    {% for m in history %}<div class="msg {{ 'user' if m.role == 'user' else 'bot' }}">{{ m.message }}</div>{% endfor %}
+  </div>
+  <form class="chat-form" id="chat-form">
+    <textarea id="msg" maxlength="2000" placeholder="Describe a complaint or ask a question…" aria-label="Message"></textarea>
+    <button class="btn" type="submit" id="send">Send</button>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const log = document.getElementById('log'), box = document.getElementById('msg');
+let contextId = {{ context_id|tojson }};
+if (/^CS\d+$/i.test(contextId)) {
+  const hint = document.createElement('div'); hint.className = 'msg bot';
+  hint.textContent = 'Context set to ' + contextId.toUpperCase() + '. You can ask “Why is this complaint P1?” or “What should I do next?”';
+  log.appendChild(hint);
+} else contextId = null;
+log.scrollTop = log.scrollHeight;
+
+function add(cls, html, isHtml) {
+  const d = document.createElement('div'); d.className = 'msg ' + cls;
+  if (isHtml) d.innerHTML = html; else d.textContent = html;
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+function itemsHtml(items) {
+  return items.map(i => '<div class="mini"><a href="/complaints/' + encodeURIComponent(i.complaint_id) + '">' + esc(i.complaint_id) + '</a> '
+    + '<span class="badge ' + esc(i.priority) + '">' + esc(i.priority) + '</span> <span class="pill">' + esc(i.status) + '</span>'
+    + (i.overdue ? ' <span class="overdue">OVERDUE</span>' : '') + '<br>' + esc(i.description) + '<br><span class="small muted">'
+    + esc(i.assigned_to) + ' · open ' + esc(i.age) + ' · Next: ' + esc(i.next_action) + '</span></div>').join('');
+}
+async function send(text) {
+  text = text.trim(); if (!text) return;
+  add('user', text); box.value = '';
+  const m = text.match(/\bCS\d{3,}\b/i); if (m) contextId = m[0].toUpperCase();
+  const wait = add('bot', 'Thinking…');
+  document.getElementById('send').disabled = true;
+  try {
+    const r = await postJSON('/api/chat', { message: text, context_id: contextId });
+    let html = esc(r.reply);
+    if (r.suggestion) html = '<strong>Here is my assessment:</strong>' + renderSuggestion(r.suggestion)
+      + (r.ai_summary ? '<div class="mini"><strong>AI-assisted summary:</strong> ' + esc(r.ai_summary) + '</div>' : '')
+      + '<div class="mini"><a href="/complaints/new?description=' + encodeURIComponent(text) + '">Register this complaint with the suggestion →</a></div>';
+    else if (r.items && r.items.length) html += itemsHtml(r.items);
+    wait.innerHTML = html;
+  } catch (e) { wait.textContent = 'Sorry, something went wrong: ' + e.message; }
+  document.getElementById('send').disabled = false;
+  log.scrollTop = log.scrollHeight;
+}
+document.getElementById('chat-form').addEventListener('submit', e => { e.preventDefault(); send(box.value); });
+box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(box.value); } });
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => send(c.textContent));
+</script>
+{% endblock %}

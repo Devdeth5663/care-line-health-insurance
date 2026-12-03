@@ -1,0 +1,48 @@
+{% from "_macros.html" import logo %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}CareShield{% endblock %} · CareShield Health Insurance</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><span class="logo">{{ logo() }}</span><span>CareShield<small>Health Insurance</small></span></div>
+    <nav class="nav">
+      {% set ep = request.endpoint %}
+      <a href="{{ url_for('dashboard') }}" class="{{ 'active' if ep == 'dashboard' }}">📊 Dashboard</a>
+      <a href="{{ url_for('complaint_list') }}" class="{{ 'active' if ep in ('complaint_list', 'complaint_detail') }}">📋 Complaints</a>
+      <a href="{{ url_for('complaint_new') }}" class="{{ 'active' if ep == 'complaint_new' }}">➕ Register Complaint</a>
+      <a href="{{ url_for('pending_page') }}" class="{{ 'active' if ep == 'pending_page' }}">⏰ Pending {% if pending_count %}<span class="count">{{ pending_count }}</span>{% endif %}</a>
+      <a href="{{ url_for('chat_page') }}" class="{{ 'active' if ep == 'chat_page' }}">💬 AI Assistant</a>
+      <a href="{{ url_for('trust') }}" class="{{ 'active' if ep == 'trust' }}">🛡️ Why Trust CareShield?</a>
+    </nav>
+    <div class="bottom">
+      <div class="who">Signed in as<br><strong>{{ user_name }}</strong> ({{ current_user }})</div>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn ghost" type="submit">Log out</button>
+      </form>
+    </div>
+  </aside>
+  <div class="main">
+    <div class="topbar"><button class="menu-btn" id="menu-btn" aria-label="Menu">☰</button><strong>CareShield</strong></div>
+    <main class="content">
+      <div id="reminder-banner"></div>
+      {% if p1_open_count %}
+      <div class="alert p1 p1-banner">🚨 <strong>{{ p1_open_count }} critical (P1) complaint{{ 's' if p1_open_count != 1 }} still unresolved.</strong>
+        <a href="{{ url_for('complaint_list', priority='P1') }}">View P1 complaints</a></div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

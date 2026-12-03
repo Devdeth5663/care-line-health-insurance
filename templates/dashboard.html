@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, pill with context %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Welcome, {{ user_name }}</h1><div class="muted">Complaint overview for CareShield Health Insurance</div></div>
+  <a class="btn green" href="{{ url_for('complaint_new') }}">➕ Register complaint</a>
+</div>
+
+<div class="grid stats">
+  <div class="stat"><div class="lbl">Total complaints</div><div class="num">{{ stats.total }}</div></div>
+  <div class="stat p1"><div class="lbl">🔴 P1 Critical</div><div class="num">{{ stats.P1 }}</div><div class="sub muted">{{ stats.P1_open }} unresolved</div></div>
+  <div class="stat p2"><div class="lbl">🟠 P2 High</div><div class="num">{{ stats.P2 }}</div><div class="sub muted">{{ stats.P2_open }} unresolved</div></div>
+  <div class="stat p3"><div class="lbl">🟡 P3 Medium</div><div class="num">{{ stats.P3 }}</div><div class="sub muted">{{ stats.P3_open }} unresolved</div></div>
+  <div class="stat p4"><div class="lbl">🟢 P4 Low</div><div class="num">{{ stats.P4 }}</div><div class="sub muted">{{ stats.P4_open }} unresolved</div></div>
+  <div class="stat warn"><div class="lbl">Unresolved</div><div class="num">{{ stats.unresolved }}</div><div class="sub muted">{{ rem.overdue|length }} overdue</div></div>
+  <div class="stat green"><div class="lbl">Resolved / Closed</div><div class="num">{{ stats.resolved }}</div></div>
+</div>
+
+{% if rem.overdue %}
+<div class="alert warn">⏱️ <strong>{{ rem.overdue|length }} complaint{{ 's are' if rem.overdue|length != 1 else ' is' }} overdue</strong> against the example response targets
+  (P1 {{ rem.targets.P1|int }}h, P2 {{ rem.targets.P2|int }}h, P3 {{ rem.targets.P3|int }}h, P4 {{ rem.targets.P4|int }}h – demonstration values, not official deadlines):
+  {% for c in rem.overdue[:8] %}<a href="{{ url_for('complaint_detail', cid=c.complaint_id) }}">{{ c.complaint_id }}</a>{{ ', ' if not loop.last }}{% endfor %}
+</div>
+{% endif %}
+{% if rem.waiting_for_action %}
+<div class="alert info">📥 {{ rem.waiting_for_action|length }} complaint{{ 's are' if rem.waiting_for_action|length != 1 else ' is' }} waiting for action
+  (Registered or Assigned, not started). {{ rem.waiting_for_information|length }} waiting for information.</div>
+{% endif %}
+
+<div class="grid two">
+  <div class="card">
+    <div class="page-head" style="margin-bottom:.5rem"><h2>Recently registered</h2><a href="{{ url_for('complaint_list') }}">View all</a></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>ID</th><th>Priority</th><th>Description</th><th>Status</th><th>Registered</th></tr></thead>
+      <tbody>
+      {% for c in stats.recent %}
+        <tr><td><a href="{{ url_for('complaint_detail', cid=c.complaint_id) }}"><strong>{{ c.complaint_id }}</strong></a></td>
+          <td>{{ badge(c.priority) }}</td><td class="desc">{{ c.description[:80] }}{{ '…' if c.description|length > 80 }}</td>
+          <td>{{ pill(c.status) }}</td><td class="small">{{ c.created_at }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  <div class="card">
+    <h2>🔔 Reminders</h2>
+    <p>{{ rem.summary }}</p>
+    {% if rem.p1_open %}<p><strong>Open P1:</strong> {% for c in rem.p1_open %}<a href="{{ url_for('complaint_detail', cid=c.complaint_id) }}">{{ c.complaint_id }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    <a class="btn light" href="{{ url_for('pending_page') }}">Open pending list</a>
+    <a class="btn light" href="{{ url_for('chat_page') }}">Ask the assistant</a>
+    <p class="small muted" style="margin-top:1rem">Data shown includes clearly marked <span class="tag-sample">SAMPLE</span> records for demonstration. See <a href="{{ url_for('trust') }}">Why Should You Trust CareShield?</a></p>
+  </div>
+</div>
+{% endblock %}

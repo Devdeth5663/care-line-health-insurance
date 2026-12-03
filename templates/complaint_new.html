@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Register complaint{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Register a complaint</h1>
+  <div class="muted">Describe the complaint, get a rule-based priority suggestion, then confirm or override it.</div></div></div>
+
+<div class="grid two">
+  <form class="card" id="complaint-form" novalidate>
+    <label for="customer">Customer name or reference number *</label>
+    <input id="customer" maxlength="120" required placeholder="e.g. Ref CUS-20650">
+    <label for="description">Complaint description *</label>
+    <textarea id="description" maxlength="2000" required placeholder="What happened, who is affected, is treatment ongoing, how long has it been pending?"></textarea>
+    <div style="margin-top:.6rem"><button type="button" class="btn light" id="suggest-btn">✨ Suggest priority</button>
+      <a class="small" href="{{ url_for('chat_page') }}">or ask the assistant</a></div>
+    <div id="suggestion"></div>
+    <div class="row">
+      <div><label for="category">Category *</label>
+        <select id="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></div>
+      <div><label for="priority">Priority *</label>
+        <select id="priority">{% for p in priorities %}<option value="{{ p }}" {{ 'selected' if p == 'P3' }}>{{ p }} – {{ priorities[p].label }}</option>{% endfor %}</select></div>
+    </div>
+    <div id="override-box" style="display:none">
+      <label for="override_reason">Reason for choosing a different priority than suggested *</label>
+      <textarea id="override_reason" style="min-height:70px" maxlength="500"></textarea>
+    </div>
+    <label for="assigned_to">Assign to employee or department</label>
+    <select id="assigned_to"><option value="">Unassigned</option>{% for a in assignees %}<option>{{ a }}</option>{% endfor %}</select>
+    <div class="form-error" id="form-error" role="alert"></div>
+    <button class="btn green" type="submit" id="save-btn" style="margin-top:1rem">Save complaint</button>
+  </form>
+
+  <div class="card">
+    <h2>Priority guide</h2>
+    {% for p in priorities %}
+      <p><span class="badge {{ p }}">{{ p }} · {{ priorities[p].label }}</span> <strong>{{ priorities[p].attention }}</strong></p>
+      <ul class="small muted">{% for e in priorities[p].examples %}<li>{{ e }}</li>{% endfor %}</ul>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let suggested = null;
+const $ = id => document.getElementById(id);
+function checkOverride() {
+  const differs = suggested && $('priority').value !== suggested.priority;
+  $('override-box').style.display = differs ? 'block' : 'none';
+}
+$('priority').onchange = checkOverride;
+
+async function suggest() {
+  $('form-error').textContent = '';
+  const btn = $('suggest-btn'); btn.disabled = true;
+  try {
+    suggested = await postJSON('/api/classify', { description: $('description').value });
+    $('suggestion').innerHTML = renderSuggestion(suggested);
+    $('priority').value = suggested.priority;
+    if ([...$('category').options].some(o => o.value === suggested.category)) $('category').value = suggested.category;
+    checkOverride();
+  } catch (e) { $('form-error').textContent = e.message; }
+  btn.disabled = false;
+}
+$('suggest-btn').onclick = suggest;
+
+$('complaint-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('form-error').textContent = '';
+  const body = {
+    customer: $('customer').value, description: $('description').value, category: $('category').value,
+    priority: $('priority').value, assigned_to: $('assigned_to').value, override_reason: $('override_reason').value,
+  };
+  if (!body.customer.trim() || body.description.trim().length < 10) {
+    $('form-error').textContent = 'Customer and a description of at least 10 characters are required.'; return;
+  }
+  $('save-btn').disabled = true;
+  try {
+    const r = await postJSON('/api/complaints', body);
+    rememberReminder('Complaint ' + r.complaint_id + ' has been registered. Reminder: ' + r.reminder);
+    window.location = '/complaints/' + r.complaint_id;
+  } catch (err) { $('form-error').textContent = err.message; $('save-btn').disabled = false; }
+});
+
+// Prefill when coming from the chatbot ("Use this suggestion").
+const q = new URLSearchParams(location.search);
+if (q.get('description')) {
+  $('description').value = q.get('description');
+  suggest().then(() => {
+    if (q.get('priority') && !$('priority').value) $('priority').value = q.get('priority');
+  });
+}
+</script>
+{% endblock %}

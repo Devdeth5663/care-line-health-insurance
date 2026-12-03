@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Why Trust CareShield?{% endblock %}
+{% block content %}
+<div class="card trust">
+  <h1>Why Should You Trust CareShield?</h1>
+  <p>CareShield is designed to support employees in making informed complaint-priority decisions. The application uses available company information and approved guidelines to support its suggestions.</p>
+  <h2 style="margin-top:1.25rem">We Use Actual Company Data</h2>
+  <div class="sources">
+    <div class="source"><strong>Historical complaint records</strong><div class="small muted">{{ complaint_total }} in database, {{ complaint_sample }} are SAMPLE records.</div></div>
+    <div class="source"><strong>Previous priority decisions</strong><div class="small muted">Every priority and override is stored with its reason in PriorityHistory.</div></div>
+    <div class="source"><strong>Company escalation policies</strong><div class="small muted">{{ guides|selectattr('source_type', 'equalto', 'Escalation Policy')|list|length }} stored.</div></div>
+    <div class="source"><strong>Claim processing guidelines</strong><div class="small muted">{{ guides|selectattr('source_type', 'equalto', 'Claim Processing Guideline')|list|length }} stored.</div></div>
+    <div class="source"><strong>Resolution timelines</strong><div class="small muted">Example response targets are configurable demonstration values, not official deadlines.</div></div>
+  </div>
+  {% if not real_guides %}
+  <div class="alert warn" style="margin-top:1rem"><strong>Demonstration data notice:</strong> No approved company documents have been added yet, so everything shown here is clearly labelled <span class="tag-sample">SAMPLE</span> data and must not be treated as actual company data. Add real guidelines below and import real complaint history when available.</div>
+  {% endif %}
+  <p class="small muted">Suggestions come from fixed rules (see the priority guide). They are never final: employees can review and override any priority, and the reason is recorded.</p>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <h2>Guidelines and decisions on file</h2>
+    {% for g in guides %}
+      <div style="margin-bottom:.8rem"><strong>{{ g.title }}</strong>
+        {% if g.is_sample %}<span class="tag-sample">SAMPLE</span>{% else %}<span class="pill Resolved">Company document</span>{% endif %}
+        {% if g.priority_level %}<span class="badge {{ g.priority_level }}">{{ g.priority_level }}</span>{% endif %}
+        <div class="small muted">{{ g.source_type }} · added {{ g.created_at }}</div>
+        <div class="small">{{ g.content }}</div></div>
+    {% endfor %}
+  </div>
+  <form class="card" id="guide-form" novalidate>
+    <h2>Add an approved company document</h2>
+    <p class="small muted">Added items are stored as company data (not sample) and appear as supporting information in suggestions for the matching priority.</p>
+    <label for="source_type">Type</label>
+    <select id="source_type">{% for s in source_types %}<option>{{ s }}</option>{% endfor %}</select>
+    <label for="title">Title</label><input id="title" maxlength="150">
+    <label for="priority_level">Related priority (optional)</label>
+    <select id="priority_level"><option value="">None</option>{% for p in priorities %}<option>{{ p }}</option>{% endfor %}</select>
+    <label for="content">Content</label><textarea id="content" maxlength="3000"></textarea>
+    <div class="form-error" id="guide-error" role="alert"></div>
+    <button class="btn" type="submit" style="margin-top:.8rem">Add document</button>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('guide-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const g = id => document.getElementById(id).value;
+  try {
+    await postJSON('/api/guidelines', { source_type: g('source_type'), title: g('title'), priority_level: g('priority_level'), content: g('content') });
+    location.reload();
+  } catch (err) { document.getElementById('guide-error').textContent = err.message; }
+});
+</script>
+{% endblock %}

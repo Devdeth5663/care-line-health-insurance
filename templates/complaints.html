@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, pill with context %}
+{% block title %}Complaints{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Complaints</h1><div class="muted">{{ rows|length }} shown</div></div>
+  <a class="btn green" href="{{ url_for('complaint_new') }}">➕ Register complaint</a></div>
+
+<form class="card filters" method="get">
+  <div><label for="q">Search by complaint ID or customer</label><input id="q" name="q" value="{{ f.q }}" placeholder="e.g. CS1001"></div>
+  <div><label for="priority">Priority</label>
+    <select id="priority" name="priority"><option value="">All priorities</option>
+      {% for p in priorities %}<option value="{{ p }}" {{ 'selected' if f.priority == p }}>{{ p }} – {{ priorities[p].label }}</option>{% endfor %}</select></div>
+  <div><label for="status">Status</label>
+    <select id="status" name="status"><option value="">All statuses</option>
+      {% for s in statuses %}<option {{ 'selected' if f.status == s }}>{{ s }}</option>{% endfor %}</select></div>
+  <div style="flex:0"><button class="btn" type="submit">Filter</button> <a class="btn light" href="{{ url_for('complaint_list') }}">Clear</a></div>
+</form>
+
+<div class="card">
+{% if rows %}
+<div class="table-wrap"><table>
+  <thead><tr><th>ID</th><th>Priority</th><th>Customer</th><th>Description</th><th>Category</th><th>Assigned</th><th>Status</th><th>Registered</th></tr></thead>
+  <tbody>
+  {% for c in rows %}
+    <tr class="{{ 'row-P1' if c.priority == 'P1' and c.status not in ('Resolved','Closed') }}">
+      <td><a href="{{ url_for('complaint_detail', cid=c.complaint_id) }}"><strong>{{ c.complaint_id }}</strong></a></td>
+      <td>{{ badge(c.priority) }}</td><td>{{ c.customer }}</td>
+      <td class="desc">{{ c.description[:110] }}{{ '…' if c.description|length > 110 }}{% if c.is_sample %} <span class="tag-sample">SAMPLE</span>{% endif %}</td>
+      <td>{{ c.category }}</td><td>{{ c.assigned_to or 'Unassigned' }}</td>
+      <td>{{ pill(c.status) }}{% if c.overdue %}<span class="overdue">OVERDUE</span>{% endif %}</td>
+      <td class="small">{{ c.created_at }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">No complaints match the current search and filters.</p>{% endif %}
+</div>
+{% endblock %}
